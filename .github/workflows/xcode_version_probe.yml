@@ -1,0 +1,49 @@
+name: Standalone Xcode version probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version-probe:
+    runs-on: xcode-27
+    timeout-minutes: 5
+    steps:
+      - name: Inventory installed Xcodes and verify exact SDK with synthetic C
+        shell: bash
+        run: |
+          set -eu
+          uname -m
+          echo 'Default Xcode:'
+          xcodebuild -version
+          echo 'Default iPhoneOS SDK:'
+          xcrun --sdk iphoneos --show-sdk-version
+          echo 'Installed Xcode versions:'
+          shopt -s nullglob
+          chosen=''
+          for app in /Applications/Xcode*.app; do
+            dev="$app/Contents/Developer"
+            if ver=$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null); then
+              printf '%s: %s\n' "$app" "$ver"
+              first=$(printf '%s\n' "$ver" | head -n 1)
+              if [[ "$first" == 'Xcode 27.2' ]]; then
+                chosen="$dev"
+              fi
+            fi
+          done
+          if [[ -z "$chosen" ]]; then
+            echo 'EXACT_XCODE_27_2_NOT_FOUND'
+            exit 1
+          fi
+          export DEVELOPER_DIR="$chosen"
+          xcodebuild -version
+          sdk_ver=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Selected iPhoneOS SDK: $sdk_ver"
+          test "$sdk_ver" = '27.2'
+          work=$(mktemp -d)
+          printf '%s\n' 'int add_numbers(int a, int b) { return a + b; }' > "$work/probe.c"
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk" -c "$work/probe.c" -o "$work/probe.o"
+          test -s "$work/probe.o"
+          file "$work/probe.o"
+          file "$work/probe.o" | grep -q 'Mach-O 64-bit object arm64'
+          echo 'EXACT_VERSION_SYNTHETIC_COMPILE_PASSED'
