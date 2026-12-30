@@ -1,0 +1,23 @@
+name: Standalone iOS SDK environment probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk-probe:
+    runs-on: xcode-27
+    timeout-minutes: 5
+    steps:
+      - name: Read toolchain versions and compile a synthetic C object
+        shell: bash
+        run: |
+          set -eu
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          work="$(mktemp -d)"
+          printf '%s\n' 'int add_numbers(int a, int b) { return a + b; }' > "$work/probe.c"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk" -c "$work/probe.c" -o "$work/probe.o"
+          test -s "$work/probe.o"
+          file "$work/probe.o"
